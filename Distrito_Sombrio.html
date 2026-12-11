@@ -563,6 +563,15 @@ function construirMapa() {
 //    reparos, capturas, resgates, estados de objetos — é decidido aqui.
 //    Em rede, esta classe roda no servidor e recebe as intenções por socket.
 // =====================================================================
+// distância do centro da janela/palete até o primeiro ponto livre de cada lado (-1 se não há: ex. janela de frente para uma parede)
+function distPouso(o, sg) {
+  const k = sg > 0 ? '_dA' : '_dB';
+  if (o.st === undefined && o[k] !== undefined) return o[k];
+  let r = -1;
+  for (let d = 0.75; d <= 1.9; d += 0.05) if (livre(o.x + o.nx * sg * d, o.z + o.nz * sg * d, o.y)) { r = d + 0.1; break; }
+  if (o.st === undefined) o[k] = r; // paletes mudam de estado: não cachear
+  return r;
+}
 const E = { SAUD: 0, FER: 1, CAIDO: 2, CARR: 3, GANCHO: 4, MORTO: 5, FUGIU: 6 };
 const NOME_EST = ['Saudável', 'Ferido', 'Caído', 'Carregado', 'No gancho', 'Sacrificado', 'Escapou'];
 const SOBREVIVENTES = [
@@ -742,7 +751,7 @@ class Servidor {
     for (const w of this.jan) {
       if (Math.abs(a.y - w.y) > 0.6) continue;
       const c = this.local(w, a);
-      if (Math.abs(c.l) < w.w / 2 + 0.25 && Math.abs(c.n) > 0.2 && Math.abs(c.n) < 1.4 && Math.abs(c.n) < md) { md = Math.abs(c.n); m = w; }
+      if (Math.abs(c.l) < w.w / 2 + 0.25 && Math.abs(c.n) > 0.2 && Math.abs(c.n) < 1.4 && Math.abs(c.n) < md && distPouso(w, c.n >= 0 ? -1 : 1) >= 0) { md = Math.abs(c.n); m = w; }
     }
     return m;
   }
@@ -824,8 +833,12 @@ class Servidor {
       case 'pular': {
         const c = this.local(al, a), lado = c.n >= 0 ? 1 : -1, lat = clamp(c.l, -0.4, 0.4);
         const tx = al.nz, tz = al.nx;
-        const de = { x: al.x + al.nx * lado * 0.75 + tx * lat, z: al.z + al.nz * lado * 0.75 + tz * lat };
-        const para = { x: al.x - al.nx * lado * 0.8 + tx * lat, z: al.z - al.nz * lado * 0.8 + tz * lat };
+        const poso = (sg, f) => { // ponto livre mais próximo do vão naquele lado (a parede ampliada/em células pode ser mais grossa que 0,75 m)
+          for (let d = 0.75; d <= 1.9; d += 0.05) for (const l of [lat, 0]) { const x = al.x + al.nx * sg * d + tx * l, z = al.z + al.nz * sg * d + tz * l; if (livre(x, z, al.y)) return { x, z }; }
+          return f;
+        };
+        const de = poso(lado, { x: al.x + al.nx * lado * 0.75 + tx * lat, z: al.z + al.nz * lado * 0.75 + tz * lat });
+        const para = poso(-lado, { x: al.x - al.nx * lado * 0.8 + tx * lat, z: al.z - al.nz * lado * 0.8 + tz * lat });
         let dur, rap = false;
         if (a.k) dur = 1.7;
         else {
@@ -1284,15 +1297,17 @@ const NAV = (() => {
     const L = new Map(), add = (a, b, c, obj, tipo) => { if (a < 0 || b < 0) return; if (!L.has(a)) L.set(a, []); L.get(a).push({ b, c, obj, tipo }); };
     for (const w of sv2.jan) {
       if (!killer && w.bloq > 0) continue;
-      const A = no(w.x + w.nx * 0.8, w.y, w.z + w.nz * 0.8), B = no(w.x - w.nx * 0.8, w.y, w.z - w.nz * 0.8);
-      if (A < 0 || B < 0) continue;
+      const dA = distPouso(w, 1), dB = distPouso(w, -1);
+      const A = no(w.x + w.nx * dA, w.y, w.z + w.nz * dA), B = no(w.x - w.nx * dB, w.y, w.z - w.nz * dB);
+      if (dA < 0 || dB < 0 || A < 0 || B < 0) continue;
       const c = killer ? 8 : 2.2, hA = H[A], hB = H[B];
       if (Math.abs(hA - w.y) < 0.5) add(A, B, c, w, 'pular');
       if (Math.abs(hB - w.y) < 0.5) add(B, A, c, w, 'pular');
     }
     for (const p of sv2.pal) {
       if (p.st !== 1) continue;
-      const A = no(p.x + p.nx * 0.85, p.y, p.z + p.nz * 0.85), B = no(p.x - p.nx * 0.85, p.y, p.z - p.nz * 0.85);
+      const dA = Math.max(0.85, distPouso(p, 1)), dB = Math.max(0.85, distPouso(p, -1));
+      const A = no(p.x + p.nx * dA, p.y, p.z + p.nz * dA), B = no(p.x - p.nx * dB, p.y, p.z - p.nz * dB);
       const c = killer ? 11 : 2.2, t = killer ? 'quebrar' : 'pular';
       add(A, B, c, p, t); add(B, A, c, p, t);
     }
