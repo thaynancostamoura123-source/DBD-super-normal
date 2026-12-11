@@ -1,0 +1,11 @@
+# Configuração opcional para o Render ("New" > "Blueprint").
+# Quem criar pelo "New" > "Web Service" não precisa deste arquivo.
+services:
+  - type: web
+    name: distrito-sombrio
+    runtime: node
+    plan: free
+    region: virginia        # entre as regiões do Render, a mais próxima do Brasil
+    buildCommand: npm install
+    startCommand: node servidor.js
+    healthCheckPath: /estado

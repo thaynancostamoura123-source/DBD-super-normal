@@ -1,0 +1,13 @@
+{
+  "name": "distrito-sombrio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Distrito Sombrio — terror assimétrico 1 x 5 com servidor multiplayer autoritativo (Node.js, sem dependências)",
+  "main": "servidor.js",
+  "scripts": {
+    "start": "node servidor.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
