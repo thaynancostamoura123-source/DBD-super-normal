@@ -2,6 +2,10 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06090a">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
 <title>Distrito Sombrio</title>
 <meta name="description" content="Terror assimétrico 3D: 5 sobreviventes consertam 5 de 7 geradores e fogem de um assassino no Distrito Industrial — Setor 09.">
@@ -568,8 +572,8 @@ const SOBREVIVENTES = [
   { id: 'teo', nome: 'Téo Martins', desc: 'Eletricista da subestação. Ainda usa o capacete da empresa.', pele: 0x6b4630, cabelo: 0x0d0d0d, camisa: 0xd6b030, calca: 0x3a3a40, estilo: 'capacete', extra: 0xe0c020 },
   { id: 'nara', nome: 'Nara Sol', desc: 'Estudante que veio fotografar ruínas. Não devia ter vindo.', pele: 0x8a5a3c, cabelo: 0x251610, camisa: 0x6a3f8a, calca: 0x2a2a35, estilo: 'capuz' }];
 const ASSASSINOS = [
-  { id: 'fundidor', nome: 'O Fundidor', desc: 'Ex-operário da fundição. Máscara de solda e um gancho de carga.', poder: 'Investida', pdesc: 'Arranca em linha reta a alta velocidade. Bater em parede atordoa.', vel: 4.6, terror: 32, cor: 0x3a2a22, mascara: 0x8a8a80, olho: 0xff6a00 },
-  { id: 'sentinela', nome: 'A Sentinela', desc: 'Vigia noturna do distrito. Nunca apagou a lanterna vermelha.', poder: 'Pulso', pdesc: 'Revela todos os sobreviventes num raio de 32 m por 5 s.', vel: 4.6, terror: 24, cor: 0x1c1f2a, mascara: 0xd8d2c4, olho: 0xff1a1a }];
+  { id: 'fundidor', nome: 'O Fundidor', desc: 'Ex-operário da fundição. Máscara de solda e um gancho de carga.', poder: 'Investida', pdesc: 'Arranca em linha reta a alta velocidade. Bater em parede atordoa.', vel: 5.4, terror: 32, cor: 0x3a2a22, mascara: 0x8a8a80, olho: 0xff6a00 },
+  { id: 'sentinela', nome: 'A Sentinela', desc: 'Vigia noturna do distrito. Nunca apagou a lanterna vermelha.', poder: 'Pulso', pdesc: 'Revela todos os sobreviventes num raio de 32 m por 5 s.', vel: 5.4, terror: 24, cor: 0x1c1f2a, mascara: 0xd8d2c4, olho: 0xff1a1a }];
 const T_GER = 90, T_CURA = 12, T_LEVANTA = 8, T_PORTAO = 12, T_GANCHO = 60, T_SANGRA = 240;
 const T_SOZINHO = 35; // segundos no chão até se levantar sozinho (aliados aceleram)
 
@@ -670,10 +674,10 @@ class Servidor {
     if (a.k) {
       if (a.atord > 0) return 0;
       if (a.lento > 0) return a.lentoV;
-      return a.carregando ? 4.0 : a.ch.vel;
+      return a.carregando ? 4.6 : a.ch.vel;
     }
     if (a.recup > 0 || a.queda > 0) return 0.6;
-    if (a.st === E.CAIDO) return 0.7;
+    if (a.st === E.CAIDO) return this.K.acao && this.K.acao.tipo === 'pegar' && this.K.acao.alvo === a ? 0 : 0.7; // preso enquanto o assassino o pega
     if (a.pressa > 0) return 6.0;
     if (a.in.agacha) return 1.15;
     return a.in.corre ? 4.0 : 2.26;
@@ -681,6 +685,7 @@ class Servidor {
   move(a, dt) {
     let mx = a.in.mx, mz = a.in.mz, l = Math.hypot(mx, mz);
     if (l > 1) { mx /= l; mz /= l; l = 1; }
+    if (l > 0.15 && !a.armario && !livre(a.x, a.z, a.y)) this.desprende(a); // preso dentro de parede/objeto (ex.: vaga do gerador): empurra para fora
     const v = this.velocidade(a) * (l > 0.15 ? 1 : 0);
     const vx = l > 0.01 ? mx / l * v : 0, vz = l > 0.01 ? mz / l * v : 0;
     if (a.k && typeof a.in.olhar === 'number') a.yaw = a.in.olhar; // 1ª pessoa: corpo segue a mira
@@ -689,6 +694,13 @@ class Servidor {
       a.yaw += clamp(d, -dt * (a.k ? 9 : 14), dt * (a.k ? 9 : 14));
     }
     this.fisica(a, dt, vx, vz, v);
+  }
+  desprende(a) {
+    for (let r = 0.05; r <= 1.5; r += 0.05) for (let k = 0; k < 16; k++) {
+      const an = k * Math.PI / 8, x = a.x + Math.cos(an) * r, z = a.z + Math.sin(an) * r;
+      if (livre(x, z, a.y) && Math.abs(chao(x, z, a.y) - a.y) < 0.4) { a.x = x; a.z = z; return true; }
+    }
+    return false;
   }
   fisica(a, dt, vx, vz, v) {
     const x0 = a.x, z0 = a.z, n = Math.max(1, Math.ceil(Math.hypot(vx, vz) * dt / 0.2));
@@ -898,7 +910,7 @@ class Servidor {
         if (RND() < 0.04) { this.desengancha(a, null); this.evento('aviso', { msg: a.nome + ' se soltou sozinho!' }); }
         else { a.tg -= 10; this.evento('falhaEscape', { a: a.id }); if (a.tg <= 0) this.avancaEstagio(a); }
         break;
-      case 'pegar': if (al.st === E.CAIDO && dist2(a, al) < 2.2) this.carrega(a, al); break;
+      case 'pegar': if (al.st === E.CAIDO && dist2(a, al) < 2.6) this.carrega(a, al); break;
       case 'pendurar': if (a.carregando && !al.ocup) this.pendura(a, al); break;
       case 'abrirArm': {
         al.porta = 0;
@@ -972,7 +984,7 @@ class Servidor {
     const l = Math.hypot(k.in.mx, k.in.mz);
     if (typeof k.in.olhar === 'number') { let d = k.in.olhar - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += clamp(d, -dt * 3, dt * 3); }
     else if (l > 0.2) { let d = Math.atan2(k.in.mx, k.in.mz) - k.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); k.yaw += clamp(d, -dt * 3, dt * 3); }
-    if (ac.fase === 0) { this.fisica(k, dt, fx * 4.6, fz * 4.6, 4.6); if (ac.t > 0.12) { ac.fase = 1; ac.t1 = ac.t; } return; }
+    if (ac.fase === 0) { this.fisica(k, dt, fx * 5.4, fz * 5.4, 5.4); if (ac.t > 0.12) { ac.fase = 1; ac.t1 = ac.t; } return; }
     const lt = ac.t - ac.t1;
     this.fisica(k, dt, fx * 7.2, fz * 7.2, 7.2);
     const s = this.alvoAtaque(k, 1.55, 0.85);
@@ -2342,6 +2354,13 @@ function montaDinamico(t) {
     for (const o of sv.S) {
       if (o === eu || o.st < E.CAIDO || o.st > E.GANCHO) continue;
       desenhaPose(A, x, o, t, sv, o.st === E.GANCHO ? { pele: [1, 0.15, 0.1], cabelo: [1, 0.15, 0.1], camisa: [1, 0.15, 0.1], calca: [1, 0.15, 0.1], extra: [1, 0.15, 0.1] } : { pele: [1, 0.8, 0.2], cabelo: [1, 0.8, 0.2], camisa: [1, 0.8, 0.2], calca: [1, 0.8, 0.2], extra: [1, 0.8, 0.2] });
+      if (o.st === E.CAIDO) { // aliado caído: coluna de luz amarela + marcador pulsante, visíveis através das paredes
+        const pu = 0.8 + 0.2 * Math.sin(t * 5);
+        x.reset().t(o.x, o.y, o.z);
+        A.caixa(x.m, 0, 1.6, 0, 0.1, 1.6, 0.1, [1, 0.85, 0.25], 1);
+        x.reset().t(o.x, o.y + 3.5 + Math.sin(t * 3) * 0.12, o.z).ry(t * 2);
+        A.caixa(x.m, 0, 0, 0, 0.2 * pu, 0.2 * pu, 0.2 * pu, [1, 0.9, 0.3], 1);
+      }
     }
     if (sv.energia) for (const g of sv.por) if (!g.aberto) { x.reset().t(g.sx, 0, g.sz); A.caixa(x.m, 0, 1.4, 0, 0.3, 1.4, 0.3, [1, 0.8, 0.2], 1); }
     if (eu.revelado > 0) { x.reset().t(eu.x, eu.y, eu.z); A.caixa(x.m, 0, 1, 0, 0.5, 1, 0.5, [1, 0.1, 0.1], 1); }
@@ -2759,6 +2778,22 @@ $('oCriar').onclick = () => ON.conecta('criar');
 $('oEntrar').onclick = () => ON.conecta('entrar');
 $('oVoltar').onclick = () => { if (ON.ws) ON.sai(); else { J.tela = 'menu'; mostra('tMenu'); cenaSala(); } };
 $('oCod').addEventListener('keydown', e => { if (e.key === 'Enter') ON.conecta('entrar'); });
+
+// ---------------------------------------------------------- tela cheia automática
+// Os navegadores só permitem tela cheia após um toque/tecla do jogador: o primeiro toque em qualquer lugar ativa.
+const TC = { ok: false };
+function telaCheia() {
+  if (TC.ok) return;
+  const d = document.documentElement, fs = d.requestFullscreen || d.webkitRequestFullscreen;
+  if (!fs || document.fullscreenElement || document.webkitFullscreenElement) { TC.ok = true; return; }
+  try {
+    const p = fs.call(d, { navigationUI: 'hide' });
+    const bom = () => { TC.ok = true; try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { } };
+    if (p && p.then) p.then(bom, () => { }); else bom();
+  } catch (e) { }
+}
+addEventListener('pointerup', telaCheia, true);
+addEventListener('keydown', e => { if (e.key !== 'Escape') telaCheia(); }, true);
 
 </script>
 </body>
