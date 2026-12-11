@@ -208,7 +208,7 @@ class Sala {
       const a = sv.atores[j.ator];
       let cab = `{"t":"est","sq":${a.in.seq | 0},"se":${r2(Math.max(0, sv.t - (a.in.seqT || 0)))},`;
       if (a.k) {
-        if (!marcas) marcas = `"mc":${JSON.stringify(sv.marcas.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t), r2(m.r)]))},"sa":${JSON.stringify(sv.sangue.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t)]))},`;
+        if (!marcas) marcas = `"mc":${JSON.stringify(sv.marcas.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t), r2(m.r)]))},"sa":${JSON.stringify(sv.sangue.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t)]))},"ge":${JSON.stringify(sv.ger.map(g => r2(g.erro || 0)))},`; // aura dos geradores: só o assassino
         cab += marcas;
       }
       j.con.envia(cab + (j.completo ? base : baseC));
@@ -258,6 +258,7 @@ function recebe(j, m) {
       const i = a.in;
       i.mx = num(m.mx, -1, 1); i.mz = num(m.mz, -1, 1);
       i.corre = !!m.c; i.agacha = !!m.g && !a.k; i.atkSeg = !!m.s;
+      i.olhar = a.k && m.o !== undefined ? num(m.o, -3.2, 3.2) : undefined; // mira do assassino (1ª pessoa)
       i.fila = Math.min(4, (i.fila || 0) + Math.floor(num(m.a, 0, 4)));
       if (m.k > 0) i.atk = true;
       if (m.p > 0) i.poder = true;
