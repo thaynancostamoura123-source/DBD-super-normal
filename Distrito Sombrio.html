@@ -139,6 +139,8 @@ button{font:inherit;color:inherit;cursor:pointer}
 #mira::after{top:50%;left:-16px;height:2px;width:74px;margin-top:-1px;background:linear-gradient(90deg,#ff5a3c 0 14px,transparent 14px 60px,#ff5a3c 60px)}
 #bAg{right:calc(128px + var(--sa-r));bottom:calc(30px + var(--sa-b));width:64px;height:64px;font-size:11px}
 #bAg.on{background:#e2b04acc;color:#111}
+#bCorre{right:calc(128px + var(--sa-r));bottom:calc(104px + var(--sa-b));width:64px;height:64px;font-size:11px}
+#bCorre.on{background:#e2b04acc;color:#111}
 #bSoltar{right:calc(124px + var(--sa-r));bottom:calc(118px + var(--sa-b));width:60px;height:60px;font-size:11px}
 #bPausa{position:fixed;right:calc(12px + var(--sa-r));top:calc(10px + var(--sa-t));width:40px;height:40px;border-radius:50%;border:1px solid #ffffff44;background:#0008;color:#fff;pointer-events:auto;z-index:12;display:none;font-size:13px}
 #dica{position:absolute;left:50%;bottom:calc(16px + var(--sa-b));transform:translateX(-50%);font-size:12px;color:#ffffffaa;text-shadow:0 1px 2px #000;white-space:nowrap}
@@ -159,7 +161,7 @@ button{font:inherit;color:inherit;cursor:pointer}
 </div>
 <div id="stick"><i></i></div>
 <button class="tb-btn" id="bAcao">Ação</button><button class="tb-btn" id="bAtk">Atacar</button><button class="tb-btn" id="bPoder">Poder</button>
-<button class="tb-btn" id="bAg">Agachar</button><button class="tb-btn" id="bSoltar">Soltar</button><button id="bPausa" aria-label="Pausar">❚❚</button>
+<button class="tb-btn" id="bCorre">Correr</button><button class="tb-btn" id="bAg">Agachar</button><button class="tb-btn" id="bSoltar">Soltar</button><button id="bPausa" aria-label="Pausar">❚❚</button>
 
 <section id="tMenu" class="tela ativa">
   <h1>Distrito<br><span>Sombrio</span></h1>
@@ -2369,6 +2371,7 @@ function ajustaBotoes() {
   $('bAtk').style.display = jogo && k ? 'block' : 'none';
   $('bPoder').style.display = jogo && k ? 'block' : 'none';
   $('bAg').style.display = jogo && vivo && !k ? 'block' : 'none';
+  $('bCorre').style.display = jogo && vivo && !k ? 'block' : 'none';
   $('bSoltar').style.display = jogo && k && e.carregando ? 'block' : 'none';
   if (!jogo) $('stick').style.display = 'none';
   $('bVel').style.display = J.online ? 'none' : '';
@@ -2504,7 +2507,7 @@ function iniciaPartida() {
     const sv = J.sv = new Servidor(cfg); J.eu = sv.atores[cfg.jogador];
     R.montaCenario(sv);
     J.tela = 'jogo'; J.pausa = false; J.vel = 1; J.fimT = -1; J.esp = null; J.notifs = []; J.flash = []; J.acc = 0; J.texto = {};
-    J.cam.th = J.eu.yaw + Math.PI; J.cam.ph = 0.3; IN.ag = false; $('bAg').classList.remove('on');
+    J.cam.th = J.eu.yaw + Math.PI; J.cam.ph = 0.3; IN.ag = false; IN.cor = false; $('bAg').classList.remove('on'); $('bCorre').classList.remove('on');
     $('bVel').textContent = 'Acelerar ×4';
     $('carregando').style.display = 'none'; ajustaBotoes();
     notifica(J.eu.k ? 'Cace os 5 sobreviventes. Pendure-os nos ganchos.' : 'Conserte 5 dos 7 geradores e fuja. O assassino está no setor.');
@@ -2524,10 +2527,13 @@ addEventListener('keydown', e => {
   if (k === 'f') { IN.atkT = true; IN.atkSeg = true; }
   if (k === 'q') IN.poderT = true;
   if (k === 'r') IN.soltarT = true;
-  if (k === 'c') { IN.ag = !IN.ag; $('bAg').classList.toggle('on', IN.ag); }
+  if (k === 'c') alternaAg();
   IN.toque = false;
 });
 addEventListener('keyup', e => { const k = e.key.toLowerCase(); IN.tq[k] = false; if (e.key === 'Shift') IN.tq.shift = false; if (k === 'f') IN.atkSeg = false; });
+// correr fica ligado até apertar de novo ou agachar; agachar desliga o correr (e vice-versa)
+function alternaAg() { IN.ag = !IN.ag; if (IN.ag) IN.cor = false; $('bAg').classList.toggle('on', IN.ag); $('bCorre').classList.toggle('on', IN.cor); }
+function alternaCorre() { IN.cor = !IN.cor; if (IN.cor) IN.ag = false; $('bCorre').classList.toggle('on', IN.cor); $('bAg').classList.toggle('on', IN.ag); }
 let pMov = null, pOlho = null;
 cv.addEventListener('pointerdown', e => {
   if (J.tela !== 'jogo' || J.pausa) return;
@@ -2563,7 +2569,8 @@ const botao = (id, down, up) => { const b = $(id); b.addEventListener('pointerdo
 botao('bAcao', () => IN.acaoT = true);
 botao('bAtk', () => { IN.atkT = true; IN.atkSeg = true; }, () => IN.atkSeg = false);
 botao('bPoder', () => IN.poderT = true);
-botao('bAg', () => { IN.ag = !IN.ag; $('bAg').classList.toggle('on', IN.ag); });
+botao('bAg', alternaAg);
+botao('bCorre', alternaCorre);
 botao('bSoltar', () => IN.soltarT = true);
 botao('bPausa', () => pausa(true));
 document.addEventListener('contextmenu', e => e.preventDefault());
@@ -2574,7 +2581,7 @@ function entrada() {
   const l = Math.hypot(jx, jy); if (l > 1) { jx /= l; jy /= l; }
   const fx = -Math.sin(th), fz = -Math.cos(th), rx = Math.cos(th), rz = -Math.sin(th);
   i.mx = rx * jx - fx * jy; i.mz = rz * jx - fz * jy;
-  i.corre = IN.toque ? Math.hypot(IN.jx, IN.jy) > 0.72 : !T.shift;
+  i.corre = (IN.cor && !e.k) || (IN.toque ? Math.hypot(IN.jx, IN.jy) > 0.72 : !T.shift);
   i.agacha = IN.ag && !e.k; i.pref = null;
   i.olhar = e.k ? Math.atan2(-Math.sin(th), -Math.cos(th)) : undefined; // assassino em 1ª pessoa
   i.pitch = e.k ? clamp(0.3 - J.cam.ph, -0.9, 0.65) : 0;
@@ -2737,6 +2744,7 @@ function montaDinamico(t) {
     if (eu.revelado > 0) { x.reset().t(eu.x, eu.y, eu.z); A.caixa(x.m, 0, 1, 0, 0.5, 1, 0.5, [1, 0.1, 0.1], 1); }
     if (J.medo > 0 && eu.st <= E.CAIDO) coracaoNoPeito(A, x, eu, t);
   } else {
+    if (sv.energia) for (const g of sv.por) if (!g.aberto) { x.reset().t(g.sx, 0, g.sz); A.caixa(x.m, 0, 1.4, 0, 0.3, 1.4, 0.3, [1, 0.8, 0.2], 1); } // portões energizados: aura para todos
     // geradores: aura amarela; vermelha por 4 s quando um sobrevivente erra o teste
     for (const g of sv.ger) if (!g.feito) {
       const c = g.erro && sv.t < g.erro ? [1, 0.12, 0.08] : [1, 0.8, 0.15];
@@ -2829,7 +2837,7 @@ const ICONE = ['❤', '🩸', '⬇', '⤴', '⚓', '☠', '🚪'];
 function hud(t) {
   const sv = J.sv, eu = J.eu;
   const feitos = sv.ger.filter(g => g.feito).length;
-  htm('hGer', `<b>${sv.energia ? '⚡' : 5 - feitos}</b><small>${sv.energia ? 'Portões energizados' : 'Geradores restantes'}</small><span class="gs">${sv.ger.map(g => `<i class="${g.feito ? 'f' : g.regr ? 'r' : ''}"><u style="height:${(g.p * 100).toFixed(0)}%"></u></i>`).join('')}</span>`);
+  htm('hGer', `<b>${sv.energia ? '⚡' : 5 - feitos}</b><small>${sv.energia ? 'Portões energizados' : 'Geradores restantes'}</small><span class="gs">${sv.ger.map(g => `<i class="${g.feito ? 'f' : ''}"><u style="height:${g.feito ? 100 : 0}%"></u></i>`).join('')}</span>`);
   htm('hSob', sv.S.map(s => {
     const pips = [1, 2].map(k => `<i class="${s.estagio >= k ? 'on' : ''}"></i>`).join('');
     const bar = s.st === E.GANCHO ? `<span class="tb" style="right:${10 + 92 * (1 - s.tg / T_GANCHO)}px"></span>` : '';
@@ -2864,6 +2872,7 @@ function hud(t) {
   }
   $('mira').style.display = eu.k && eu.mira && !J.pausa && !sv.fim ? 'block' : 'none';
   $('bAg').style.display = !eu.k && eu.st < E.CAIDO && !J.pausa ? 'block' : 'none';
+  $('bCorre').style.display = $('bAg').style.display;
   $('bAcao').style.display = eu.st < E.MORTO && !J.pausa ? 'block' : 'none';
   // teste de habilidade
   const tc = $('hTeste');
@@ -3059,7 +3068,7 @@ const ON = {
       R.montaCenario(sv);
       J.online = true; J.telaFim = false;
       J.tela = 'jogo'; J.pausa = false; J.vel = 1; J.fimT = -1; J.esp = null; J.notifs = []; J.flash = []; J.acc = 0; J.texto = {};
-      J.cam.th = J.eu.yaw + Math.PI; J.cam.ph = 0.3; IN.ag = false; $('bAg').classList.remove('on');
+      J.cam.th = J.eu.yaw + Math.PI; J.cam.ph = 0.3; IN.ag = false; IN.cor = false; $('bAg').classList.remove('on'); $('bCorre').classList.remove('on');
       Object.assign(this, { seq: 0, envT: 0, ultEnv: '', tsv: 0, lt: 0, hist: [], acc: 0, prevendo: false, primeiro: true, ativo: true });
       this.taps = { a: 0, k: 0, p: 0, r: 0 }; this.enviados.clear();
       this.pronto = true;
