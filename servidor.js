@@ -158,7 +158,7 @@ class Sala {
   viraBot(j) {
     if (!this.sv || j.ator < 0) return;
     const a = this.sv.atores[j.ator];
-    Object.assign(a.in, { mx: 0, mz: 0, corre: false, agacha: false, acao: false, atk: false, atkSeg: false, poder: false, soltar: false, fila: 0 });
+    Object.assign(a.in, { mx: 0, mz: 0, corre: false, agacha: false, acao: false, atk: false, atkSeg: false, poder: false, soltar: false, fila: 0, olhar: undefined, pitch: 0 }); a.mira = false;
     a.bot = { rp: 0, pensa: 0, kt: -99 };
   }
   sai(j, motivo) {
@@ -259,6 +259,7 @@ function recebe(j, m) {
       i.mx = num(m.mx, -1, 1); i.mz = num(m.mz, -1, 1);
       i.corre = !!m.c; i.agacha = !!m.g && !a.k; i.atkSeg = !!m.s;
       i.olhar = a.k && m.o !== undefined ? num(m.o, -3.2, 3.2) : undefined; // mira do assassino (1ª pessoa)
+      i.pitch = a.k ? num(m.q, -1.3, 1.3) : 0; // inclinação da mira (besta)
       i.fila = Math.min(4, (i.fila || 0) + Math.floor(num(m.a, 0, 4)));
       if (m.k > 0) i.atk = true;
       if (m.p > 0) i.poder = true;
