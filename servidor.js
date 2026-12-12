@@ -18,7 +18,7 @@
 // de janelas, paletes, geradores, ganchos, armários e portões.
 // =====================================================================
 'use strict';
-const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm');
+const http = require('http'), crypto = require('crypto'), fs = require('fs'), path = require('path'), os = require('os'), vm = require('vm'), zlib = require('zlib');
 
 const PORTA = +(process.env.PORT || process.argv[2] || 8080);
 const HZ = 60, ENVIO_CADA = 3;            // simulação a 60 Hz, estado enviado a 20 Hz
@@ -37,6 +37,9 @@ function achaHtml() {
 const ARQ = achaHtml();
 if (!ARQ) { console.error('\n  Não encontrei "Distrito Sombrio.html" na pasta ' + __dirname + '.\n  Coloque o servidor.js e o HTML na mesma pasta.\n'); process.exit(1); }
 const HTML = fs.readFileSync(ARQ);
+// a página é grande (modelos 3D embutidos): comprime uma vez e deixa o navegador guardar em cache
+const HTML_GZ = zlib.gzipSync(HTML, { level: 9 });
+const ETAG = '"' + crypto.createHash('sha1').update(HTML).digest('hex') + '"';
 const fonte = HTML.toString('utf8');
 const i0 = fonte.indexOf('/*<<COMPARTILHADO*/'), i1 = fonte.indexOf('/*COMPARTILHADO>>*/');
 if (i0 < 0 || i1 < i0) { console.error('O HTML não tem o trecho COMPARTILHADO. Use a versão do jogo que acompanha este servidor.'); process.exit(1); }
@@ -48,7 +51,8 @@ const N_SOB = W0.SOBREVIVENTES.length, N_ASS = W0.ASSASSINOS.length;
 
 // ------------------------------------------------------------ WebSocket (RFC 6455) mínimo
 class Conexao {
-  constructor(sock) {
+  constructor(sock, comprime) {
+    this.comprime = comprime; this.fragZ = false;
     this.sock = sock; this.buf = Buffer.alloc(0); this.frag = null; this.aberta = true; this.saiu = false;
     this.cota = 0; this.cotaT = Date.now();
     sock.on('data', d => this.dados(d));
@@ -61,7 +65,7 @@ class Conexao {
     if (this.buf.length > 1 << 20) return this.fecha();
     for (;;) {
       const b = this.buf; if (b.length < 2) return;
-      const fin = b[0] & 0x80, op = b[0] & 0x0f, mascara = b[1] & 0x80;
+      const fin = b[0] & 0x80, z = b[0] & 0x40, op = b[0] & 0x0f, mascara = b[1] & 0x80;
       let len = b[1] & 0x7f, p = 2;
       if (len === 126) { if (b.length < 4) return; len = b.readUInt16BE(2); p = 4; }
       else if (len === 127) { if (b.length < 10) return; if (b.readUInt32BE(2)) return this.fecha(); len = b.readUInt32BE(6); p = 10; }
@@ -74,9 +78,17 @@ class Conexao {
       if (op === 8) return this.fecha();
       if (op === 9) { this.quadro(0x8A, pl); continue; }
       if (op === 10) continue;
-      if (op === 0) { if (this.frag) { this.frag.push(pl); if (fin) { const m = Buffer.concat(this.frag); this.frag = null; this.texto(m); } } continue; }
-      if (op === 1) { if (fin) this.texto(pl); else this.frag = [pl]; }
+      if (op === 0) { if (this.frag) { this.frag.push(pl); if (fin) { const m = Buffer.concat(this.frag); this.frag = null; this.mensagem(m, this.fragZ); } else if (this.frag.reduce((t, f) => t + f.length, 0) > 65536) return this.fecha(); } continue; }
+      if (op === 1) { if (fin) this.mensagem(pl, z); else { this.frag = [pl]; this.fragZ = z; } }
     }
+  }
+  mensagem(b, z) {
+    if (z) {
+      if (!this.comprime) return this.fecha();
+      try { b = zlib.inflateRawSync(Buffer.concat([b, Buffer.from([0, 0, 255, 255])]), { finishFlush: zlib.constants.Z_SYNC_FLUSH, maxOutputLength: 65536 }); }
+      catch (e) { return this.fecha(); }
+    }
+    this.texto(b);
   }
   texto(b) {
     const agora = Date.now();
@@ -94,8 +106,16 @@ class Conexao {
     else { h = Buffer.alloc(10); h[0] = b0; h[1] = 127; h.writeUInt32BE(0, 2); h.writeUInt32BE(n, 6); }
     this.sock.write(Buffer.concat([h, pl]));
   }
-  envia(o) { this.quadro(0x81, Buffer.from(typeof o === 'string' ? o : JSON.stringify(o), 'utf8')); }
-  get atrasada() { return this.sock.writableLength > 256 * 1024; }
+  envia(o) {
+    let b = Buffer.from(typeof o === 'string' ? o : JSON.stringify(o), 'utf8');
+    if (this.comprime && b.length > 256) {
+      b = zlib.deflateRawSync(b, { level: 1, finishFlush: zlib.constants.Z_SYNC_FLUSH });
+      return this.quadro(0xC1, b.subarray(0, b.length - 4));
+    }
+    this.quadro(0x81, b);
+  }
+  // fila de saída pequena: em internet lenta é melhor pular um estado do que acumular atraso
+  get atrasada() { return this.sock.writableLength > 32 * 1024; }
   fecha() {
     if (this.aberta) { this.aberta = false; try { this.sock.write(Buffer.from([0x88, 0])); this.sock.end(); } catch (e) { } setTimeout(() => this.sock.destroy(), 1000); }
     this.fechou();
@@ -121,7 +141,7 @@ class Sala {
   }
   aviso(msg, exceto) { for (const j of this.jog) if (j !== exceto) j.con.envia({ t: 'aviso', msg }); }
   entra(j) {
-    j.sala = this; j.pronto = false; j.ator = -1;
+    j.sala = this; j.pronto = false; j.ator = -1; j.ev = [];
     const usados = this.jog.filter(o => o.papel === 0).map(o => o.ch);
     const livre = [...Array(N_SOB).keys()].find(c => !usados.includes(c));
     if (livre !== undefined) { j.papel = 0; j.ch = livre; } else { j.papel = 1; j.ch = 0; }
@@ -197,13 +217,14 @@ class Sala {
   }
   transmite() {
     const sv = this.sv, s = sv.serializa(false);
-    s.ev = sv.ev.splice(0);
+    const eventos = sv.ev.splice(0);
     const completo = JSON.stringify(s);
     for (const k of ['g', 'p', 'j', 'o', 'm', 'h']) { const str = JSON.stringify(s[k]); if (str === this.ult[k]) delete s[k]; else this.ult[k] = str; }
     const base = JSON.stringify(s).slice(1), baseC = completo.slice(1);
     let marcas = null;
     for (const j of this.jog) {
       if (!j.pronto) continue;
+      j.ev = (j.ev || []).concat(eventos).slice(-200);
       if (j.con.atrasada) { j.completo = false; continue; } // conexão lenta: pula e manda tudo depois
       const a = sv.atores[j.ator];
       let cab = `{"t":"est","sq":${a.in.seq | 0},"se":${r2(Math.max(0, sv.t - (a.in.seqT || 0)))},`;
@@ -211,6 +232,7 @@ class Sala {
         if (!marcas) marcas = `"mc":${JSON.stringify(sv.marcas.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t), r2(m.r)]))},"sa":${JSON.stringify(sv.sangue.map(m => [r2(m.x), r2(m.y), r2(m.z), r2(m.t)]))},"ge":${JSON.stringify(sv.ger.map(g => r2(g.erro || 0)))},`; // aura dos geradores: só o assassino
         cab += marcas;
       }
+      cab += `"ev":${JSON.stringify(j.ev)},`; j.ev = [];
       j.con.envia(cab + (j.completo ? base : baseC));
       j.completo = true;
     }
@@ -274,7 +296,12 @@ function recebe(j, m) {
 const srv = http.createServer((req, res) => {
   const url = (req.url || '/').split('?')[0];
   if ((req.method === 'GET' || req.method === 'HEAD') && (url === '/' || url === '/index.html' || url === '/jogo')) {
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }); res.end(HTML); return;
+    const cab = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', ETag: ETAG, Vary: 'Accept-Encoding' };
+    if (String(req.headers['if-none-match'] || '').includes(ETAG)) { res.writeHead(304, cab); res.end(); return; }
+    const gz = /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+    if (gz) cab['Content-Encoding'] = 'gzip';
+    cab['Content-Length'] = (gz ? HTML_GZ : HTML).length;
+    res.writeHead(200, cab); res.end(req.method === 'HEAD' ? undefined : gz ? HTML_GZ : HTML); return;
   }
   if (url === '/estado') {
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -286,9 +313,10 @@ srv.on('upgrade', (req, sock, head) => {
   const key = req.headers['sec-websocket-key'];
   if (!key || String(req.headers.upgrade).toLowerCase() !== 'websocket') { sock.destroy(); return; }
   const aceite = crypto.createHash('sha1').update(key + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
-  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + aceite + '\r\n\r\n');
+  const comprime = /permessage-deflate/.test(req.headers['sec-websocket-extensions'] || '');
+  sock.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ' + aceite + '\r\n' + (comprime ? 'Sec-WebSocket-Extensions: permessage-deflate; server_no_context_takeover; client_no_context_takeover\r\n' : '') + '\r\n');
   sock.setNoDelay(true);
-  const c = new Conexao(sock);
+  const c = new Conexao(sock, comprime);
   if (head && head.length) c.dados(head);
 });
 
