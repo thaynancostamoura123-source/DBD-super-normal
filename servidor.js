@@ -133,11 +133,11 @@ const num = (v, a, b) => Number.isFinite(+v) ? Math.min(b, Math.max(a, +v)) : 0;
 const r2 = v => Math.round(v * 100) / 100;
 
 class Sala {
-  constructor() { this.cod = novoCodigo(); this.jog = []; this.dif = 1; this.fase = 'sala'; this.W = null; this.sv = null; salas.set(this.cod, this); }
+  constructor() { this.cod = novoCodigo(); this.jog = []; this.dif = 1; this.difs = [1, 1, 1, 1, 1, 1]; this.fase = 'sala'; this.W = null; this.sv = null; salas.set(this.cod, this); }
   get host() { return this.jog[0]; }
   enviaSala() {
     const jog = this.jog.map(j => ({ id: j.id, nome: j.nome, papel: j.papel, ch: j.ch, host: j === this.host }));
-    for (const j of this.jog) j.con.envia({ t: 'sala', codigo: this.cod, voce: j.id, dif: this.dif, fase: this.fase, jog });
+    for (const j of this.jog) j.con.envia({ t: 'sala', codigo: this.cod, voce: j.id, dif: this.dif, difs: this.difs, fase: this.fase, jog });
   }
   aviso(msg, exceto) { for (const j of this.jog) if (j !== exceto) j.con.envia({ t: 'aviso', msg }); }
   entra(j) {
@@ -165,7 +165,7 @@ class Sala {
     const sobs = humS.map(j => j.ch); while (sobs.length < 5) sobs.push(livres.shift());
     humS.forEach((j, i) => j.ator = i);
     if (humK) humK.ator = 5;
-    const cfg = { seed: crypto.randomInt(1, 2 ** 31 - 1), sobs, assassino: humK ? humK.ch : crypto.randomInt(N_ASS), humanos: this.jog.map(j => j.ator), dif: this.dif };
+    const cfg = { seed: crypto.randomInt(1, 2 ** 31 - 1), sobs, assassino: humK ? humK.ch : crypto.randomInt(N_ASS), humanos: this.jog.map(j => j.ator), dif: this.dif, difs: this.difs.slice() };
     this.sv = new W.Servidor(cfg); const hash = W.hashMapa();
     for (const j of this.jog) { const a = this.sv.atores[j.ator]; a.in.fila = 0; a.lat = 0.03; j.pronto = false; j.completo = false; j.ultIn = Date.now(); }
     const nomes = {}; for (const j of this.jog) nomes[j.ator] = j.nome;
@@ -180,6 +180,7 @@ class Sala {
     const a = this.sv.atores[j.ator];
     Object.assign(a.in, { mx: 0, mz: 0, corre: false, agacha: false, acao: false, atk: false, atkSeg: false, poder: false, soltar: false, fila: 0, olhar: undefined, pitch: 0 }); a.mira = false;
     a.bot = { rp: 0, pensa: 0, kt: -99 };
+    a.dif = this.difs[a.k ? 5 : 0]; // o bot que assume usa a dificuldade configurada na sala
   }
   sai(j, motivo) {
     const i = this.jog.indexOf(j); if (i < 0) return;
@@ -265,7 +266,8 @@ function recebe(j, m) {
     }
     case 'sair': if (S) S.sai(j, 'saiu'); j.con.envia({ t: 'saiu' }); break;
     case 'escolha': if (S) S.escolhe(j, m.papel, m.ch); break;
-    case 'dif': if (S && S.fase === 'sala' && j === S.host) { S.dif = Math.floor(num(m.d, 0, 2)); S.enviaSala(); } break;
+    case 'dif': if (S && S.fase === 'sala' && j === S.host) { S.dif = Math.floor(num(m.d, 0, 2)); S.difs.fill(S.dif); S.enviaSala(); } break; // todos os bots
+    case 'difbot': if (S && S.fase === 'sala' && j === S.host) { S.difs[Math.floor(num(m.i, 0, 5))] = Math.floor(num(m.d, 0, 2)); S.enviaSala(); } break; // um bot (0-4 sobreviventes, 5 assassino)
     case 'iniciar': if (S) S.inicia(j); break;
     case 'pronto': if (S && S.fase !== 'sala') j.pronto = true; break;
     case 'pong': { const r = Date.now() - num(m.c, 0, 1e15); if (r >= 0 && r < 5000) { j.rtt = j.rtt ? j.rtt * 0.7 + r * 0.3 : r; if (S && S.sv && j.ator >= 0) S.sv.atores[j.ator].lat = j.rtt / 2000; } break; }
