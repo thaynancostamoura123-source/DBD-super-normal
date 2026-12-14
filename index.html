@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#06090a">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>Distrito Sombrio</title>
+<meta name="description" content="Terror assimétrico 3D: 5 sobreviventes consertam 5 de 7 geradores e fogem de um assassino no Distrito Industrial — Setor 09.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/estilo.css">
+</head>
+<body>
+<canvas id="cv"></canvas>
+<div id="vin"></div><div id="medo"></div><div id="ferV"></div><div id="mira"></div>
+<div id="hud" class="oculto">
+  <div id="hGer"></div><div id="hSob"></div><div id="hNotif"></div><div id="hCol"></div>
+  <div id="hPrompt"><div id="hRot"></div><div id="hBarra"><i></i></div></div>
+  <canvas id="hTeste" width="300" height="300"></canvas>
+  <div id="hEspec"><span id="espTxt"></span><button class="btn sec" id="bVel">Acelerar ×4</button><button class="btn sec" id="bSairEsp">Sair</button></div>
+  <div id="dica"></div>
+</div>
+<div id="stick"><i></i></div>
+<button class="tb-btn" id="bAcao">Ação</button><button class="tb-btn" id="bAtk">Atacar</button><button class="tb-btn" id="bPoder">Poder</button>
+<button class="tb-btn" id="bCorre">Correr</button><button class="tb-btn" id="bAg">Agachar</button><button class="tb-btn" id="bSoltar">Soltar</button><button id="bPausa" aria-label="Pausar">❚❚</button>
+
+<section id="tMenu" class="tela ativa">
+  <h1>Distrito<br><span>Sombrio</span></h1>
+  <p class="sub">Distrito Industrial · Setor 09</p>
+  <div class="col">
+    <button class="btn" id="mOnline">Jogar online</button>
+    <button class="btn sec" id="mJogar">Jogar contra bots</button>
+    <button class="btn sec" id="mAjuda">Como jogar</button>
+    <button class="btn sec" id="mSom">Som: ligado</button>
+  </div>
+  <p class="rod">Terror assimétrico 1 × 5. Online: até 6 jogadores numa sala (vagas livres viram bots). O servidor valida ataques, reparos, capturas, resgates e objetos.</p>
+</section>
+
+<section id="tSala" class="tela">
+  <div class="topo"><button class="voltar" id="sVoltar" aria-label="Voltar">←</button><h2>Sala de espera</h2><span id="codSala"></span></div>
+  <div id="painelSala">
+    <div class="corpoSala">
+      <div id="salaInfo"></div>
+      <div class="abas"><button id="papS" class="on">Sobrevivente</button><button id="papK">Assassino</button></div>
+      <div id="cartas"></div>
+      <div id="desc"></div>
+      <div id="vagas"></div>
+      <div id="botsDif"></div>
+    </div>
+    <div class="rodaSala">
+      <div class="linha"><span class="rot">Todos os bots</span><div class="seg" id="difs"><button data-d="0">Fácil</button><button data-d="1" class="on">Normal</button><button data-d="2">Difícil</button></div></div>
+      <button class="btn" id="iniciar">Iniciar partida</button>
+    </div>
+  </div>
+</section>
+
+<section id="tOnline" class="tela"><div class="caixa">
+  <h2>Jogar online</h2>
+  <label class="campo"><span>Seu nome</span><input id="oNome" maxlength="14" autocomplete="off" placeholder="Jogador"></label>
+  <label class="campo"><span>Servidor (já vem preenchido quando o jogo é aberto pelo link do servidor)</span><input id="oServ" autocomplete="off" placeholder="distrito-sombrio.onrender.com"></label>
+  <label class="campo"><span>Código da sala (para entrar numa sala existente)</span><input id="oCod" maxlength="4" autocomplete="off" placeholder="ABCD" style="text-transform:uppercase;letter-spacing:.3em"></label>
+  <div class="acoes"><button class="btn" id="oCriar">Criar sala</button><button class="btn sec" id="oEntrar">Entrar na sala</button><button class="btn sec" id="oVoltar">Voltar</button></div>
+  <p id="oStatus"></p>
+</div></section>
+
+<section id="tAjuda" class="tela"><div class="caixa">
+  <h2>Como jogar</h2>
+  <h3>Sobreviventes</h3>
+  <ul><li>Consertem <b>5 dos 7 geradores</b> espalhados pelo mapa para energizar os portões. Abram um portão (alavanca ao lado) e fujam.</li>
+  <li>Toque em <b>Ação</b> perto de um gerador para consertar. Mova-se para parar. Quando aparecer o círculo, toque em Ação com o ponteiro na área clara (área pequena = ótimo).</li>
+  <li>Derrube <b>paletes</b> para bloquear e atordoar o assassino. Pule <b>janelas</b> (correndo = pulo rápido e barulhento). Usar a mesma janela 3 vezes numa perseguição a bloqueia por 15 s.</li>
+  <li>Resgate quem estiver no <b>gancho</b>, levante quem estiver caído, cure feridos. Esconda-se em <b>armários</b>.</li>
+  <li>Gancho: 1º estágio (60 s), 2º estágio de luta (toque nos testes), 3º gancho = sacrifício.</li></ul>
+  <h3>Assassino</h3>
+  <ul><li><b>Atacar</b>: segure para dar o bote. Dois golpes derrubam. <b>Ação</b>: pegar, pendurar, quebrar palete, pular janela, chutar gerador, abrir armário.</li>
+  <li>Siga as <b>marcas vermelhas</b> e o sangue. Barulhos altos aparecem em amarelo.</li>
+  <li><b>Poder</b>: o Ghostface tem Pulso (revela os sobreviventes).</li>
+  <li><b>A Caçadora</b> dá tapas de perto (Atacar) e tem uma <b>besta</b>: 1 virote a cada 30 s. Toque em <b>Poder</b> (Q ou botão direito) para mirar, mova a câmera e toque em <b>Atacar</b> para atirar. O virote só fere sobreviventes.</li></ul>
+  <h3>Online</h3>
+  <p>Abra o jogo pelo link do servidor (ex.: o endereço .onrender.com do Render) e toque em <b>Jogar online</b>. Um jogador cria a sala e passa o código de 4 letras; os outros entram com o código. Até 6 jogadores; vagas vazias viram bots. Quem sai no meio da partida é substituído por um bot.</p>
+  <h3>Controles</h3>
+  <p>Celular: metade esquerda = andar (empurre até a borda para correr), metade direita = câmera.<br>Teclado: WASD andar · Shift andar devagar · C agachar · E/Espaço ação · F ou clique atacar · Q ou botão direito poder/mirar · R soltar · arraste o mouse para a câmera · Esc pausa.</p>
+  <div class="acoes"><button class="btn" id="ajOk">Entendi</button></div>
+</div></section>
+
+<section id="tPausa" class="tela"><div class="caixa">
+  <h2>Pausado</h2>
+  <div class="acoes" style="flex-direction:column"><button class="btn" id="pCont">Continuar</button><button class="btn sec" id="pAjuda">Como jogar</button><button class="btn sec" id="pSom">Som: ligado</button><button class="btn perigo" id="pSair">Abandonar partida</button></div>
+</div></section>
+
+<section id="tFim" class="tela"><div class="caixa">
+  <h2 id="fimTit"></h2><p id="fimSub"></p>
+  <div class="res" id="fimRes"></div>
+  <div class="acoes"><button class="btn" id="fNovo">Jogar de novo</button><button class="btn sec" id="fSala">Sala de espera</button></div>
+</div></section>
+<div id="carregando">Entrando no Setor 09…</div>
+<div id="ping"></div>
+<div id="erro"></div>
+<script>
+// Carrega os modelos 3D (assets/*.txt) e depois o código do jogo (jogo.js, montado pelo servidor a partir de js/).
+(function () {
+  var ids = ["gf-dados", "rm-dados", "rn-dados", "ca-dados", "gr-dados", "ar-dados", "pp-dados", "pp-tex0", "pp-tex1", "pp-tex2", "pp-tex3", "pp-tex4", "pp-tex5", "pp-tex6", "hk-dados", "hk-tex0", "hk-tex1", "ar-tex"];
+  Promise.all(ids.map(function (id) {
+    return fetch('assets/' + id + '.txt').then(function (r) { return r.ok ? r.text() : ''; }).catch(function () { return ''; })
+      .then(function (t) { var s = document.createElement('script'); s.type = 'text/plain'; s.id = id; s.textContent = t; document.body.appendChild(s); });
+  })).then(function () { var s = document.createElement('script'); s.src = 'jogo.js'; document.body.appendChild(s); });
+})();
+</script>
+</body>
+</html>
